@@ -109,7 +109,7 @@ func main() {
 			panic("No choices in response")
 		}
 		messages = append(messages, resp.Choices[0].Message.ToParam())
-		fmt.Fprintln(os.Stderr, "message:", resp.Choices[0].Message.ToParam())
+		fmt.Fprintln(os.Stderr, "message:", resp.Choices[0].Message)
 		toolCalls := resp.Choices[0].Message.ToolCalls
 		if len(toolCalls) == 0 {
 			fmt.Print(resp.Choices[0].Message.Content)
