@@ -10,6 +10,7 @@ import (
 
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
+	"github.com/openai/openai-go/v3/shared"
 )
 
 func main() {
@@ -56,6 +57,24 @@ func main() {
 				"required": []string{"file_path"},
 			},
 		}),
+		openai.ChatCompletionFunctionTool(openai.FunctionDefinitionParam{
+			Name:        "Write",
+			Description: openai.String("Write content to a file"),
+			Parameters: shared.FunctionParameters{
+				"type":     "object",
+				"required": []string{"file_path", "content"},
+				"properties": map[string]any{
+					"file_path": map[string]any{
+						"type":        "string",
+						"description": "The path of the file to write to",
+					},
+					"content": map[string]any{
+						"type":        "string",
+						"description": "The content to write to the file",
+					},
+				},
+			},
+		}),
 	}
 	for {
 		resp, err := client.Chat.Completions.New(context.Background(),
@@ -79,9 +98,17 @@ func main() {
 			os.Exit(0)
 		}
 		for _, toolCall := range toolCalls {
-			if toolCall.Function.Name == "Read" {
+			switch toolCall.Function.Name {
+			case "Read":
 				result := read(toolCall.Function.Arguments)
 				messages = append(messages, openai.ToolMessage(result, toolCall.ID))
+			case "Write":
+				err := write(toolCall.Function.Arguments)
+				if err != nil {
+					messages = append(messages, openai.ToolMessage(err.Error(), toolCall.ID))
+				} else {
+					messages = append(messages, openai.ToolMessage("created the file", toolCall.ID))
+				}
 			}
 		}
 		if resp.Choices[0].FinishReason == "stop" {
@@ -112,4 +139,24 @@ func read(params string) string {
 		result += string(buffer[:n])
 	}
 	return result
+}
+
+func write(params string) error {
+	type Params struct {
+		FilePath string `json:"file_path"`
+		Content  string `json:"content"`
+	}
+	var p Params
+	json.Unmarshal([]byte(params), &p)
+	file, err := os.Create(p.FilePath)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+
+	_, err = file.WriteString(p.Content)
+	if err != nil {
+		return err
+	}
+	return nil
 }
