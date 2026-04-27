@@ -109,6 +109,7 @@ func main() {
 			panic("No choices in response")
 		}
 		messages = append(messages, resp.Choices[0].Message.ToParam())
+		fmt.Fprintln(os.Stderr, "message:", resp.Choices[0].Message.ToParam())
 		toolCalls := resp.Choices[0].Message.ToolCalls
 		if len(toolCalls) == 0 {
 			fmt.Print(resp.Choices[0].Message.Content)
@@ -187,6 +188,7 @@ func bash(params string) string {
 	}
 	var p Params
 	json.Unmarshal([]byte(params), &p)
+	fmt.Fprintln(os.Stderr, "command:", p.Command)
 	args := strings.Split(p.Command, " ")
 	c := args[0]
 	args = args[1:]
@@ -195,8 +197,10 @@ func bash(params string) string {
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err := cmd.Run()
+	fmt.Fprintln(os.Stderr, "stderr:", stderr.String())
 	if err != nil {
 		return stderr.String()
 	}
+	fmt.Fprintln(os.Stderr, "stdout:", stdout.String())
 	return stdout.String()
 }
