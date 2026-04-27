@@ -1,12 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
+	"strings"
 
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
@@ -75,6 +78,20 @@ func main() {
 				},
 			},
 		}),
+		openai.ChatCompletionFunctionTool(openai.FunctionDefinitionParam{
+			Name:        "Bash",
+			Description: openai.String("Execute a shell command"),
+			Parameters: shared.FunctionParameters{
+				"type":     "object",
+				"required": []string{"command"},
+				"properties": map[string]any{
+					"command": map[string]any{
+						"type":        "string",
+						"description": "The command to execute",
+					},
+				},
+			},
+		}),
 	}
 	for {
 		resp, err := client.Chat.Completions.New(context.Background(),
@@ -109,6 +126,9 @@ func main() {
 				} else {
 					messages = append(messages, openai.ToolMessage("created the file", toolCall.ID))
 				}
+			case "Bash":
+				result := read(toolCall.Function.Arguments)
+				messages = append(messages, openai.ToolMessage(result, toolCall.ID))
 			}
 		}
 		if resp.Choices[0].FinishReason == "stop" {
@@ -159,4 +179,24 @@ func write(params string) error {
 		return err
 	}
 	return nil
+}
+
+func bash(params string) string {
+	type Params struct {
+		Command string `json:"command"`
+	}
+	var p Params
+	json.Unmarshal([]byte(params), &p)
+	args := strings.Split(p.Command, " ")
+	c := args[0]
+	args = args[1:]
+	var stdout, stderr bytes.Buffer
+	cmd := exec.Command(c, args...)
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	if err != nil {
+		return stderr.String()
+	}
+	return stdout.String()
 }
